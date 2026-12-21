@@ -6,9 +6,9 @@ import {
   POETIC_COUPLET_LINE_1,
   POETIC_COUPLET_LINE_2,
   TOP_CAMPAIGN_MOTTO,
-  getSafeProgrammeFallbackUrl,
   resolveActiveFont,
   resolveActivePalette,
+  resolveEffectiveQrUrl,
 } from '../data/presets';
 import { ProsmedEmblem } from './ProsmedEmblem';
 
@@ -535,10 +535,7 @@ export const PosterCanvas: React.FC<PosterCanvasProps> = ({
   const dims = FORMAT_DIMENSIONS[state.format];
   const isSquare = state.format === 'square';
   const isStory = state.format === 'story';
-  const safeQrValue =
-    state.qrUrl && state.qrUrl.trim().length > 0
-      ? state.qrUrl.trim()
-      : getSafeProgrammeFallbackUrl();
+  const safeQrValue = resolveEffectiveQrUrl(state.qrUrl);
 
   const qrSize = isSquare ? 68 : isStory ? 80 : 76;
 

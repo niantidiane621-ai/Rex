@@ -40,25 +40,90 @@ export function isPrivatePreviewHost(hostname: string): boolean {
   );
 }
 
+export function normalizeQrUrl(raw: string): string {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (/^[a-z0-9-]+(\.[a-z0-9-]+)+([/:?#].*)?$/i.test(trimmed)) {
+    return `https://${trimmed}`;
+  }
+  return trimmed;
+}
+
 export function isUnreachableQrUrl(url: string): boolean {
-  const trimmed = (url || '').trim();
-  if (!trimmed) return true;
+  const normalized = normalizeQrUrl(url);
+  if (!normalized) return true;
   try {
-    const parsed = new URL(trimmed);
+    const parsed = new URL(normalized);
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return true;
     const host = parsed.hostname.toLowerCase();
     if (host.includes('prosmed-programme.org')) return true;
-    return isPrivatePreviewHost(host);
+    if (isPrivatePreviewHost(host)) return true;
+    if (host.startsWith('ais-pre-')) {
+      const currentHost =
+        typeof window !== 'undefined' ? window.location.hostname.toLowerCase() : '';
+      if (currentHost !== host) return true;
+    }
+    return false;
   } catch {
     return true;
   }
 }
 
+export function buildVercelProgrammeUrl(
+  rawInput: string,
+  target: 'programme' | 'pdf' = 'programme'
+): string {
+  const cleaned = (rawInput || '').trim();
+  if (!cleaned) return '';
+  const suffix = target === 'pdf' ? '/programme-prosmed.pdf' : '/#programme';
+  // Extract subdomain / host cleanly whether user typed "mon-site", "mon-site.vercel.app", or full URL
+  let host = cleaned
+    .replace(/^https?:\/\//i, '')
+    .split(/[/?#]/)[0]
+    .trim()
+    .toLowerCase();
+  if (!host) return '';
+  if (host.endsWith('.vercel.app')) {
+    return `https://${host}${suffix}`;
+  }
+  const slug = host.replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
+  if (!slug) return '';
+  return `https://${slug}.vercel.app${suffix}`;
+}
+
 export function getSafeProgrammeFallbackUrl(): string {
+  const configuredPublic =
+    typeof import.meta !== 'undefined'
+      ? (import.meta.env?.VITE_PUBLIC_SITE_URL as string | undefined)?.trim()
+      : undefined;
+  if (configuredPublic) {
+    const normalized = normalizeQrUrl(configuredPublic).replace(/\/+$/, '');
+    if (normalized) {
+      return normalized.includes('#') || normalized.endsWith('.pdf')
+        ? normalized
+        : `${normalized}/#programme`;
+    }
+  }
   if (typeof window !== 'undefined' && window.location.origin) {
     return `${window.location.origin}/#programme`;
   }
   return '/#programme';
+}
+
+export function resolveEffectiveQrUrl(raw: string | undefined): string {
+  const normalized = normalizeQrUrl(raw || '');
+  if (normalized) {
+    try {
+      const parsed = new URL(normalized);
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+        return normalized;
+      }
+    } catch {
+      // fall through to safe fallback
+    }
+  }
+  return getSafeProgrammeFallbackUrl();
 }
 
 export function deriveSharedProgrammeUrl(): string {
@@ -364,10 +429,7 @@ export function resolveActiveFont(state: CampaignState): FontPairing {
 }
 
 export function getInitialCampaignState(): CampaignState {
-  const defaultQrUrl =
-    typeof window !== 'undefined'
-      ? `${window.location.origin}${window.location.pathname}#programme`
-      : '/#programme';
+  const defaultQrUrl = getSafeProgrammeFallbackUrl();
 
   return {
     associationName: 'PROSMED',
